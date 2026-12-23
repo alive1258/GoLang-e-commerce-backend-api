@@ -1,34 +1,27 @@
 package middleware
 
 import (
-	"strings"
-
-	"hotel-booking-api/internal/utils"
+	"net/http"
 
 	"github.com/labstack/echo/v4"
+
+	"github.com/alive1258/commercecore/internal/common/response"
 )
 
-func JWTAuth(secret string) echo.MiddlewareFunc {
+// RequireRole restricts access to users whose role is in allowedRoles.
+func RequireRole(allowedRoles ...string) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
-			auth := c.Request().Header.Get("Authorization")
-			if auth == "" {
-				return utils.Unauthorized(c, "missing authorization header")
+			role, ok := c.Get(ContextRole).(string)
+			if !ok {
+				return response.Error(c, http.StatusForbidden, "Access denied")
 			}
-			parts := strings.SplitN(auth, " ", 2)
-			if len(parts) != 2 || strings.ToLower(parts[0]) != "bearer" {
-				return utils.Unauthorized(c, "invalid authorization format")
+			for _, allowed := range allowedRoles {
+				if role == allowed {
+					return next(c)
+				}
 			}
-
-			claims, err := utils.ParseToken(secret, parts[1])
-			if err != nil {
-				return utils.Unauthorized(c, "invalid or expired token")
-			}
-
-			c.Set("user_id", claims.UserID)
-			c.Set("user_email", claims.Email)
-			c.Set("user_role", claims.Role)
-			return next(c)
+			return response.Error(c, http.StatusForbidden, "Insufficient permissions")
 		}
 	}
 }
